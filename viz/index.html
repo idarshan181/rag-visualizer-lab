@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG Visualizer: a card catalogue for one document</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="masthead">
+  <div>
+    <h1>RAG Visualizer</h1>
+    <p>One document, filed as index cards, then searched by meaning.</p>
+  </div>
+  <ul class="labels">
+    <li data-testid="pill-model" data-state="pending">Model: <span class="label-value">checking</span></li>
+    <li data-testid="pill-db" data-state="pending">PostgreSQL: <span class="label-value">checking</span></li>
+  </ul>
+</header>
+
+<nav class="tabs" aria-label="Pipeline stages">
+  <ol></ol>
+</nav>
+
+<main>
+  <section class="sheet" id="paste" aria-labelledby="h-paste">
+    <h2 id="h-paste">1. Paste a document</h2>
+    <div class="row">
+      <button type="button" data-testid="btn-sample">Load sample document</button>
+      <button type="button" data-testid="btn-clear">Clear</button>
+      <span class="counter" data-testid="char-count"></span>
+    </div>
+    <label class="vh" for="doc-field">Document text</label>
+    <textarea id="doc-field" data-testid="text-input" rows="9" placeholder="Paste up to 60,000 characters here."></textarea>
+    <div class="dials">
+      <label>Chunk size <output data-testid="size-value"></output>
+        <input type="range" data-testid="size-slider" min="100" max="1000" step="10" value="300"></label>
+      <label>Chunk overlap <output data-testid="overlap-value"></output>
+        <input type="range" data-testid="overlap-slider" min="0" max="150" step="5" value="50"></label>
+    </div>
+    <div class="row">
+      <button type="button" class="primary" data-testid="btn-process">Process document</button>
+      <span class="hint">Whatever is stored now gets replaced.</span>
+    </div>
+    <p class="fault" role="alert" data-testid="process-error"></p>
+  </section>
+
+  <section class="sheet" id="cards" aria-labelledby="h-cards">
+    <h2 id="h-cards">2. Cut into cards</h2>
+    <dl class="figures">
+      <div><dt>Document length</dt><dd data-testid="metric-doc-length">-</dd></div>
+      <div><dt>Chunks created</dt><dd data-testid="metric-chunks">-</dd></div>
+      <div><dt>Average chunk size</dt><dd data-testid="metric-avg">-</dd></div>
+      <div><dt>Size / overlap</dt><dd data-testid="metric-size-overlap">-</dd></div>
+      <div><dt>Chunking time</dt><dd data-testid="metric-chunking-time">-</dd></div>
+    </dl>
+    <p class="blank" data-testid="empty-chunks">No cards yet. Process a document to cut it up.</p>
+    <div class="spread" data-testid="chunk-cols" hidden>
+      <div>
+        <h3>Where each card came from</h3>
+        <p class="hint">A dashed underline marks text that sits on two cards.</p>
+        <div class="box manuscript" data-testid="source-text"></div>
+        <button type="button" class="unfold" data-testid="more-source-text" aria-expanded="false" hidden></button>
+      </div>
+      <div>
+        <h3>The cards</h3>
+        <p class="hint">Pick a card to find it everywhere else.</p>
+        <div class="box deck" data-testid="chunk-list"></div>
+        <button type="button" class="unfold" data-testid="more-chunk-list" aria-expanded="false" hidden></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="sheet" id="vectors" aria-labelledby="h-vectors">
+    <h2 id="h-vectors">3. Turn cards into vectors</h2>
+    <dl class="figures">
+      <div><dt>Model</dt><dd class="wordy" data-testid="metric-model">-</dd></div>
+      <div><dt>Dimensions</dt><dd data-testid="metric-dims">-</dd></div>
+      <div><dt>Embeddings generated</dt><dd data-testid="metric-embeddings">-</dd></div>
+      <div><dt>Embedding time</dt><dd data-testid="metric-embed-time">-</dd></div>
+    </dl>
+    <p class="blank" data-testid="empty-embeddings">No vectors yet.</p>
+    <div data-testid="emb-body" hidden>
+      <ol class="chain" data-testid="embed-flow">
+        <li><b>Text</b><span data-testid="flow-text"></span></li>
+        <li><b>Model</b><span data-testid="flow-model"></span></li>
+        <li><b>Vector</b><span class="mono" data-testid="flow-vector"></span></li>
+      </ol>
+      <div class="row">
+        <p class="hint key"><span class="swatch pos"></span> positive <span class="swatch neg"></span> negative. Stronger colour, larger number.</p>
+        <button type="button" data-testid="toggle-all384">Show all 384</button>
+      </div>
+      <div class="box stripes" data-testid="vector-list"></div>
+      <button type="button" class="unfold" data-testid="more-vector-list" aria-expanded="false" hidden></button>
+    </div>
+
+    <div id="shelf" class="part">
+      <h3>Filed in Postgres</h3>
+      <dl class="figures">
+        <div><dt>Stored chunks</dt><dd data-testid="metric-stored">-</dd></div>
+        <div><dt>Dimensions</dt><dd data-testid="metric-store-dims">-</dd></div>
+        <div><dt>Connection</dt><dd class="wordy" data-testid="metric-connection">-</dd></div>
+        <div><dt>Table size</dt><dd data-testid="metric-table-size">-</dd></div>
+      </dl>
+      <pre class="query"><code>SELECT id, chunk_id, content, embedding FROM chunks;</code></pre>
+      <p class="blank" data-testid="empty-storage">The table is empty.</p>
+      <div class="box ledger" data-testid="table-wrap" hidden>
+        <table>
+          <thead><tr><th scope="col">id</th><th scope="col">chunk_id</th><th scope="col">content</th><th scope="col">first 3 numbers</th></tr></thead>
+          <tbody data-testid="table-body"></tbody>
+        </table>
+      </div>
+      <button type="button" class="unfold" data-testid="more-table-wrap" aria-expanded="false" hidden></button>
+      <div class="row">
+        <button type="button" data-testid="btn-reset">Reset database</button>
+        <div class="row confirm" data-testid="reset-confirm" hidden>
+          <span>Delete every stored chunk and clear the text?</span>
+          <button type="button" class="primary" data-testid="btn-reset-yes">Yes, delete</button>
+          <button type="button" data-testid="btn-reset-cancel">Cancel</button>
+        </div>
+      </div>
+      <p class="fault" role="alert" data-testid="reset-error"></p>
+    </div>
+
+    <div class="part">
+      <h3>The map of the cards</h3>
+      <p class="blank" data-testid="empty-map">The map is drawn after processing.</p>
+      <div class="plot" data-testid="map-wrap" hidden>
+        <svg data-testid="map-svg" role="group" aria-label="Chunks plotted on their two main axes"></svg>
+        <div class="tip" data-testid="map-tip" hidden></div>
+      </div>
+      <p class="hint" data-testid="map-note"></p>
+    </div>
+  </section>
+
+  <section class="sheet" id="ask" aria-labelledby="h-ask">
+    <h2 id="h-ask">4. Ask a question</h2>
+    <form data-testid="search-form" novalidate>
+      <label class="vh" for="ask-field">Your question</label>
+      <div class="row">
+        <input id="ask-field" type="text" data-testid="query-input" placeholder="Ask something about the document" autocomplete="off">
+        <button type="submit" class="primary" data-testid="btn-search">Search</button>
+      </div>
+      <label class="dial">Top K <output data-testid="topk-value">3</output>
+        <input type="range" data-testid="topk-slider" min="1" max="10" value="3"></label>
+    </form>
+    <div class="row suggestions">
+      <button type="button" data-testid="chip-0">What is Retrieval Augmented Generation?</button>
+      <button type="button" data-testid="chip-1">Why do we split documents into chunks?</button>
+      <button type="button" data-testid="chip-2">How are similar texts found in a database?</button>
+      <button type="button" data-testid="chip-3">Why do language models make things up?</button>
+    </div>
+    <p class="fault" role="alert" data-testid="search-error"></p>
+    <ol class="trail">
+      <li data-testid="flow-line-1" data-filled="false"><b>Question</b><span>Waiting for a question.</span></li>
+      <li data-testid="flow-line-2" data-filled="false"><b>Query embedding</b><span>Waiting.</span></li>
+      <li data-testid="flow-line-3" data-filled="false"><b>Vector search</b><span>Waiting.</span></li>
+      <li data-testid="flow-line-4" data-filled="false"><b>Matched chunks</b><span>Waiting.</span></li>
+    </ol>
+    <details data-testid="sql-details">
+      <summary>Show the search statement</summary>
+      <pre class="query"><code data-testid="sql-text">Search to see the statement.</code></pre>
+    </details>
+  </section>
+
+  <section class="sheet" id="found" aria-labelledby="h-found">
+    <h2 id="h-found">5. Nearest cards</h2>
+    <p class="blank" data-testid="empty-results">Nothing pulled from the drawer yet.</p>
+    <div class="pulled" data-testid="result-list"></div>
+    <aside class="note">
+      <h3>Reading the score</h3>
+      <p class="formula">cos(θ) = A·B / (‖A‖ ‖B‖)</p>
+      <p>It compares the direction of two vectors, not their length. Near 1 means the question and the card point the same way.</p>
+    </aside>
+  </section>
+
+  <section class="sheet" id="reply" data-testid="answer-section" aria-labelledby="h-reply">
+    <h2 id="h-reply">6. Answer from those cards</h2>
+    <button type="button" class="primary" data-testid="btn-answer" disabled>Generate answer</button>
+    <p class="fault" role="alert" data-testid="answer-error"></p>
+    <div class="reply" data-testid="answer-box" hidden>
+      <p data-testid="answer-text" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="sheet" aria-labelledby="h-log">
+    <div class="row between">
+      <h2 id="h-log">Activity log</h2>
+      <button type="button" data-testid="btn-log-clear">Clear log</button>
+    </div>
+    <ol class="journal" data-testid="log-list"></ol>
+  </section>
+</main>
+
+<div class="slip" role="status" data-testid="toast"></div>
+<script src="sample.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

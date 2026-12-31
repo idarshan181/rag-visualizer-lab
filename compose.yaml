@@ -1,0 +1,46 @@
+name: rag-visualizer-lab
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+    ports:
+      - "127.0.0.1:${PG_PORT:-5505}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-app}"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: ./server
+    ports:
+      - "127.0.0.1:${API_PORT:-8005}:8000"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-app}
+      MODEL_CACHE_DIR: /models
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANSWER_MODEL: ${ANSWER_MODEL:-}
+      ANSWER_FAKE: ${ANSWER_FAKE:-}
+      MAX_CALLS: ${MAX_CALLS:-}
+    volumes:
+      - ./viz:/viz:ro
+      - models:/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # slim image has no curl. Healthy only when the model is loaded and the database answers.
+      test: ["CMD", "python", "-c", "import urllib.request as u, json, sys; h = json.load(u.urlopen('http://localhost:8000/api/health')); sys.exit(not (h['model_loaded'] and h['database']))"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 120s  # a cold models volume downloads about 65 MB first
+
+volumes:
+  pgdata:
+  models:
